@@ -24,17 +24,24 @@
     #install.show { display: flex; gap: 10px; align-items: flex-start; }
     #install img { width: 40px; height: 40px; border-radius: 10px; flex: none; background: #fff; }
     #install .txt { flex: 1; }
-    #install b { display: block; font-size: 15px; }
-    #install button { font: inherit; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
-    #install .go { background: #D62D29; color: #fff; font-weight: 700; margin-top: 8px; }
-    #install .x { background: transparent; color: #fff; font-size: 20px; line-height: 1; padding: 0 4px; }
+    #install-title { display: block; font-size: 15px; margin-bottom: 2px; }
+    #install button, #install .row a { font: inherit; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+    #install .go { background: #D62D29; color: #fff; font-weight: 700; }
+    #install .x { background: transparent; color: #fff; font-size: 22px; line-height: 1; padding: 4px 6px; min-width: 36px; min-height: 36px; }
+    #install ol { margin: 6px 0 0; padding-left: 20px; }
+    #install li { margin: 3px 0; }
+    #install .ic { display: inline-block; vertical-align: -4px; width: 18px; height: 18px; }
+    #install .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    #install .row a, #install .row button { flex: 1 1 auto; text-align: center; text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+    #install .ghost { background: rgba(255,255,255,.14); color: #fff; }
+    #install.top { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
   </style>
 </head>
 <body>
   <div id="loading"><img src="icons/icon-192.png" alt=""><p>Đang mở CANIFA Learning Hub…</p></div>
   <div id="install" role="dialog" aria-label="Cài ứng dụng">
     <img src="icons/icon-192.png" alt="">
-    <div class="txt"><b>Cài ứng dụng lên điện thoại</b><span id="install-msg"></span><br><button class="go" id="install-go" type="button" hidden>Cài ngay</button></div>
+    <div class="txt"><b id="install-title">Cài ứng dụng lên điện thoại</b><div id="install-msg"></div><div class="row" id="install-row"></div></div>
     <button class="x" id="install-x" type="button" aria-label="Đóng">×</button>
   </div>
   <script>
@@ -81,19 +88,84 @@
 
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { /* optional */ });
 
-      /* Install hint: Android shows a "Cài ngay" button; iPhone gets the 2 Share-menu steps. Hidden once installed. */
+      /*
+       * Install guide, mobile first (Vũ 08/12). Most learners open the link from Zalo / Messenger, whose
+       * built-in browser cannot install apps: tell them to open it in Safari / Chrome first (with a button
+       * where the phone allows it), then show the 2–3 install steps for their phone.
+       */
+      var ua = navigator.userAgent || '';
       var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-      var box = document.getElementById('install'), msg = document.getElementById('install-msg'), go = document.getElementById('install-go');
+      var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var android = /Android/i.test(ua);
+      var appName = /Zalo/i.test(ua) ? 'Zalo' : /FBAN|FBAV|FB_IAB|Messenger/i.test(ua) ? 'Facebook/Messenger' : /Instagram/i.test(ua) ? 'Instagram' :
+        /TikTok|musical_ly|Bytedance/i.test(ua) ? 'TikTok' : /Line\//.test(ua) ? 'LINE' : /MicroMessenger/i.test(ua) ? 'WeChat' : /GSA\//.test(ua) ? 'ứng dụng Google' : '';
+      var inApp = !!appName || (android && /; wv\)/.test(ua));
+      var HERE = location.href.split('#')[0];
+      var SHARE = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+      var box = document.getElementById('install'), title = document.getElementById('install-title'),
+        msg = document.getElementById('install-msg'), row = document.getElementById('install-row');
       var dismissed = Number(localStorage.getItem('canifa-hub-install-x') || 0);
-      var quiet = Date.now() - dismissed < 3 * 24 * 3600 * 1000;
-      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var quiet = Date.now() - dismissed < 24 * 3600 * 1000;
       var deferred = null;
-      function show(text, withButton) { if (standalone || quiet) return; msg.textContent = text; go.hidden = !withButton; box.classList.add('show'); }
-      window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; show('Mở nhanh từ màn hình chính, không phải nhập lại mã nhân viên.', true); });
-      go.addEventListener('click', function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.finally(function () { deferred = null; box.classList.remove('show'); }); });
+
+      function show(t, html, buttons, atTop) {
+        if (standalone) return;
+        title.textContent = t; msg.innerHTML = html; row.innerHTML = '';
+        (buttons || []).forEach(function (b) { row.appendChild(b); });
+        box.classList.toggle('top', !!atTop);
+        box.classList.add('show');
+      }
+      function btn(label, cls, onClick, href) {
+        var el = document.createElement(href ? 'a' : 'button');
+        el.className = cls; el.textContent = label;
+        if (href) el.href = href; else { el.type = 'button'; el.addEventListener('click', onClick); }
+        return el;
+      }
+      function copyBtn() {
+        return btn('Sao chép link', 'ghost', function (e) {
+          var b = e.currentTarget;
+          function ok() { b.textContent = 'Đã chép link ✓'; }
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(HERE).then(ok, function () { prompt('Sao chép link này:', HERE); });
+          else prompt('Sao chép link này:', HERE);
+        });
+      }
+
+      if (standalone) { /* already installed */ }
+      else if (inApp) {
+        // Shown every time (not dismissible for long): installing is impossible from here.
+        var where = appName ? 'Bạn đang mở trong ' + appName + ', nơi này không cài được ứng dụng.' : 'Trình duyệt này không cài được ứng dụng.';
+        if (ios) {
+          show('Mở bằng Safari để cài ứng dụng', where +
+            '<ol><li>Bấm <b>Mở bằng Safari</b> bên dưới.</li><li>Nếu không mở được: bấm <b>•••</b> ở góc trên, chọn <b>Mở bằng trình duyệt</b>.</li></ol>',
+            [btn('Mở bằng Safari', 'go', null, 'x-safari-' + HERE), copyBtn()], true);
+        } else {
+          show('Mở bằng Chrome để cài ứng dụng', where +
+            '<ol><li>Bấm <b>Mở bằng Chrome</b> bên dưới.</li><li>Nếu không mở được: bấm <b>⋮</b> hoặc <b>•••</b> ở góc trên, chọn <b>Mở bằng trình duyệt</b>.</li></ol>',
+            [btn('Mở bằng Chrome', 'go', null, 'intent://' + HERE.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(HERE) + ';end'), copyBtn()], true);
+        }
+      } else if (!quiet) {
+        if (ios) {
+          setTimeout(function () {
+            show('Cài ứng dụng lên điện thoại', 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.' +
+              '<ol><li>Bấm nút <b>Chia sẻ</b> ' + SHARE + ' (thanh dưới cùng, hoặc trong nút <b>•••</b>).</li>' +
+              '<li>Kéo xuống, chọn <b>Thêm vào MH chính</b>.</li><li>Bấm <b>Thêm</b>.</li></ol>', []);
+          }, 1500);
+        } else if (android) {
+          setTimeout(function () {
+            if (deferred) return;
+            show('Cài ứng dụng lên điện thoại', 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.' +
+              '<ol><li>Bấm <b>⋮</b> ở góc trên bên phải.</li><li>Chọn <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào màn hình chính</b>.</li></ol>', []);
+          }, 3000);
+        }
+      }
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault(); deferred = e;
+        if (inApp) return;
+        show('Cài ứng dụng lên điện thoại', 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.',
+          [btn('Cài ngay', 'go', function () { deferred.prompt(); deferred.userChoice.finally(function () { deferred = null; box.classList.remove('show'); }); })]);
+      });
       document.getElementById('install-x').addEventListener('click', function () { box.classList.remove('show'); localStorage.setItem('canifa-hub-install-x', String(Date.now())); });
       window.addEventListener('appinstalled', function () { box.classList.remove('show'); });
-      if (ios) setTimeout(function () { show('Bấm nút Chia sẻ (ô vuông có mũi tên) rồi chọn "Thêm vào MH chính".', false); }, 2500);
     })();
   </script>
 </body>
