@@ -42,6 +42,7 @@
     @keyframes nudge { 0%,100% { transform: translate(0,0); } 50% { transform: translate(3px,-3px); } }
     #install .arrow { animation: nudge 1s ease-in-out infinite; transform-box: fill-box; }
     #install.big { max-height: 62vh; overflow: auto; }
+    @media (min-width: 700px) { #install.desk { left: auto; right: 16px; bottom: 16px; width: 400px; } }
     #install.top { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
   </style>
 </head>
@@ -183,13 +184,36 @@
             show('Cài ứng dụng Learning Hub', 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.' +
               '<ol><li>Bấm <b>⋮</b> ở góc trên bên phải.</li><li>Chọn <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào màn hình chính</b>.</li></ol>', []);
           }, 3000);
+        } else {
+          // Windows / Mac laptops (Vũ 08/12): Chrome and Edge install it as a desktop app; Firefox cannot.
+          var edge = /Edg\//.test(ua), firefox = /Firefox\//.test(ua), chrome = /Chrome\//.test(ua) && !edge && !/OPR\//.test(ua);
+          var safariMac = !chrome && !edge && !firefox && /Safari\//.test(ua);
+          var INSTALL_IC = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 8v6M9 11l3 3 3-3"/><path d="M8 21h8"/></svg>';
+          setTimeout(function () {
+            if (deferred) return; // the "Cài ngay" button is already shown
+            if (edge) {
+              show('Cài ứng dụng Learning Hub', 'Cài 1 lần, lần sau mở từ Desktop hoặc menu Start, không phải nhập lại mã.' +
+                '<ol><li>Bấm biểu tượng cài đặt ' + INSTALL_IC + ' ở cuối ô địa chỉ.</li><li>Nếu không thấy: bấm <b>•••</b> → <b>Ứng dụng</b> → <b>Cài đặt trang web này dưới dạng ứng dụng</b>.</li><li>Bấm <b>Cài đặt</b>.</li></ol>', []);
+            } else if (chrome) {
+              show('Cài ứng dụng Learning Hub', 'Cài 1 lần, lần sau mở từ Desktop hoặc menu Start, không phải nhập lại mã.' +
+                '<ol><li>Bấm biểu tượng cài đặt ' + INSTALL_IC + ' ở cuối ô địa chỉ.</li><li>Nếu không thấy: bấm <b>⋮</b> → <b>Truyền, lưu và chia sẻ</b> → <b>Cài đặt trang dưới dạng ứng dụng</b>.</li><li>Bấm <b>Cài đặt</b>.</li></ol>', []);
+            } else if (safariMac) {
+              show('Cài ứng dụng Learning Hub', 'Cài 1 lần, lần sau mở từ Dock.' +
+                '<ol><li>Bấm menu <b>Tệp</b> (File) → <b>Thêm vào Dock</b> (Add to Dock).</li><li>Bấm <b>Thêm</b>.</li></ol>', []);
+            } else {
+              show('Mở bằng Chrome hoặc Edge để cài', 'Trình duyệt này không cài được ứng dụng. Hãy mở link này bằng <b>Google Chrome</b> hoặc <b>Microsoft Edge</b>.', [copyBtn()]);
+            }
+            box.classList.add('desk');
+          }, INSTALL_ASK ? 1500 : 3000);
         }
       }
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault(); deferred = e;
         if (inApp) return;
-        show('Cài ứng dụng Learning Hub', 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.',
+        var desk = !ios && !android;
+        show('Cài ứng dụng Learning Hub', desk ? 'Cài 1 lần, lần sau mở từ Desktop hoặc menu Start, không phải nhập lại mã.' : 'Lần sau mở thẳng từ màn hình chính, không phải nhập lại mã.',
           [btn('Cài ngay', 'go', function () { deferred.prompt(); deferred.userChoice.finally(function () { deferred = null; box.classList.remove('show'); }); })]);
+        if (desk) box.classList.add('desk');
       });
       document.getElementById('install-x').addEventListener('click', function () { box.classList.remove('show'); localStorage.setItem('canifa-hub-install-x', String(Date.now())); });
       window.addEventListener('appinstalled', function () { box.classList.remove('show'); });
