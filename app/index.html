@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CANIFA Learning Hub</title>
+  <meta name="theme-color" content="#D62D29">
+  <meta name="description" content="Học mà chơi cùng Cee – CANIFA Learning Hub">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Canifa Học">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <style>
+    html, body { margin: 0; height: 100%; background: #fff; font-family: Montserrat, "Google Sans", system-ui, -apple-system, sans-serif; color: #333E48; }
+    #hub { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #fff; }
+    #loading img { width: 96px; height: 96px; }
+    #loading p { margin: 0; font-size: 14px; color: #6B7177; }
+    #install { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 10; display: none;
+      background: #333E48; color: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 14px; line-height: 1.4; }
+    #install.show { display: flex; gap: 10px; align-items: flex-start; }
+    #install img { width: 40px; height: 40px; border-radius: 10px; flex: none; background: #fff; }
+    #install .txt { flex: 1; }
+    #install b { display: block; font-size: 15px; }
+    #install button { font: inherit; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+    #install .go { background: #D62D29; color: #fff; font-weight: 700; margin-top: 8px; }
+    #install .x { background: transparent; color: #fff; font-size: 20px; line-height: 1; padding: 0 4px; }
+  </style>
+</head>
+<body>
+  <div id="loading"><img src="icons/icon-192.png" alt=""><p>Đang mở CANIFA Learning Hub…</p></div>
+  <div id="install" role="dialog" aria-label="Cài ứng dụng">
+    <img src="icons/icon-192.png" alt="">
+    <div class="txt"><b>Cài ứng dụng lên điện thoại</b><span id="install-msg"></span><br><button class="go" id="install-go" type="button" hidden>Cài ngay</button></div>
+    <button class="x" id="install-x" type="button" aria-label="Đóng">×</button>
+  </div>
+  <script>
+    /*
+     * CANIFA Learning Hub – installable app shell (Vũ 08/12/2026).
+     * The learning app still runs from the official Apps Script URL inside this frame. This page only
+     * (1) makes it installable on Android and iPhone, and (2) keeps the sign-in and "where I stopped"
+     * in ITS OWN storage, which the phone keeps (the app frame's storage is wiped by iPhone browsers).
+     * The app frame asks for them at start and sends every change back (postMessage, origin-checked).
+     */
+    (function () {
+      var EXEC = 'https://script.google.com/macros/s/AKfycbzNh4RRg4zaPyiqJ_FJntWfkP5ldoswV8l9jZkLY8N6wBmbXmZfFwFqLiKZP3j0emlGIw/exec';
+      var VAULT = 'canifa-hub-vault';
+      var KEY_OK = /^(canifa-hub-auth|canifa-hub-profile|canifa-hub-resume:[A-Za-z0-9_-]{1,64})$/;
+      var APP_ORIGIN = /^https:\/\/n-[a-z0-9-]+-script\.googleusercontent\.com$/;
+
+      function vault() { try { return JSON.parse(localStorage.getItem(VAULT) || '{}') || {}; } catch (e) { return {}; } }
+      function saveVault(v) { try { localStorage.setItem(VAULT, JSON.stringify(v)); } catch (e) { /* full */ } }
+
+      window.addEventListener('message', function (ev) {
+        if (!APP_ORIGIN.test(ev.origin)) return;
+        var d = ev.data;
+        if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf('canifa-hub:') !== 0) return;
+        if (d.type === 'canifa-hub:get') {
+          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault() }, ev.origin);
+        } else if (d.type === 'canifa-hub:set' && KEY_OK.test(d.key || '')) {
+          var v = vault();
+          if (d.value == null) delete v[d.key]; else v[d.key] = String(d.value).slice(0, 20000);
+          saveVault(v);
+        } else if (d.type === 'canifa-hub:ready') {
+          var l = document.getElementById('loading'); if (l) l.remove();
+        }
+      });
+      if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) { /* optional */ } }
+
+      var f = document.createElement('iframe');
+      f.id = 'hub';
+      f.title = 'CANIFA Learning Hub';
+      f.allow = 'fullscreen; encrypted-media; picture-in-picture; autoplay; clipboard-write';
+      f.allowFullscreen = true;
+      f.src = EXEC;
+      f.addEventListener('load', function () { setTimeout(function () { var l = document.getElementById('loading'); if (l) l.remove(); }, 4000); });
+      document.body.appendChild(f);
+
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { /* optional */ });
+
+      /* Install hint: Android shows a "Cài ngay" button; iPhone gets the 2 Share-menu steps. Hidden once installed. */
+      var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+      var box = document.getElementById('install'), msg = document.getElementById('install-msg'), go = document.getElementById('install-go');
+      var dismissed = Number(localStorage.getItem('canifa-hub-install-x') || 0);
+      var quiet = Date.now() - dismissed < 3 * 24 * 3600 * 1000;
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var deferred = null;
+      function show(text, withButton) { if (standalone || quiet) return; msg.textContent = text; go.hidden = !withButton; box.classList.add('show'); }
+      window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; show('Mở nhanh từ màn hình chính, không phải nhập lại mã nhân viên.', true); });
+      go.addEventListener('click', function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.finally(function () { deferred = null; box.classList.remove('show'); }); });
+      document.getElementById('install-x').addEventListener('click', function () { box.classList.remove('show'); localStorage.setItem('canifa-hub-install-x', String(Date.now())); });
+      window.addEventListener('appinstalled', function () { box.classList.remove('show'); });
+      if (ios) setTimeout(function () { show('Bấm nút Chia sẻ (ô vuông có mũi tên) rồi chọn "Thêm vào MH chính".', false); }, 2500);
+    })();
+  </script>
+</body>
+</html>
