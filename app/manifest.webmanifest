@@ -1,6 +1,6 @@
 {
-  "name": "CANIFA Learning Hub",
-  "short_name": "Canifa Học",
+  "name": "Learning Hub",
+  "short_name": "Learning Hub",
   "description": "Học mà chơi cùng Cee – CANIFA Learning Hub",
   "id": "/canifa-scorm-content/app/",
   "start_url": "./",
