@@ -44,6 +44,12 @@
     #install.big { max-height: 62vh; overflow: auto; }
     @media (min-width: 700px) { #install.desk { left: auto; right: 16px; bottom: 16px; width: 400px; } }
     #install.top { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
+    /* Voice recorder overlay (Vũ 21/12): the app frame cannot use the microphone, this page can. */
+    #voice { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #fff; }
+    #voice header { display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px 16px; border-bottom: 1px solid #E5E7EB; }
+    #voice header b { flex: 1; font-size: 16px; }
+    #voice header button { font: inherit; font-size: 24px; line-height: 1; border: 0; background: transparent; color: #333E48; min-width: 44px; min-height: 44px; border-radius: 10px; cursor: pointer; }
+    #voice iframe { flex: 1; width: 100%; border: 0; display: block; }
   </style>
 </head>
 <body>
@@ -75,15 +81,45 @@
         var d = ev.data;
         if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf('canifa-hub:') !== 0) return;
         if (d.type === 'canifa-hub:get') {
-          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault() }, ev.origin);
+          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault(), features: ['voice'] }, ev.origin);
         } else if (d.type === 'canifa-hub:set' && KEY_OK.test(d.key || '')) {
           var v = vault();
           if (d.value == null) delete v[d.key]; else v[d.key] = String(d.value).slice(0, 20000);
           saveVault(v);
+        } else if (d.type === 'canifa-hub:voice' && typeof d.url === 'string' && VOICE_URL.test(d.url)) {
+          openVoice(d.url, ev.source, ev.origin);
         } else if (d.type === 'canifa-hub:ready') {
           var l = document.getElementById('loading'); if (l) l.remove();
         }
       });
+      /*
+       * Voice questions (Vũ 21/12/2026): Google blocks the microphone inside the app frame, so in the
+       * installed app the recorder page (../ghi-am/, same site as this page) opens as a full-screen layer
+       * here instead of a new tab. Its result is passed back to the app frame that asked for it.
+       */
+      var VOICE_URL = new RegExp('^' + location.origin.replace(/[.]/g, '\\.') + '/canifa-scorm-content/ghi-am/#[A-Za-z0-9%._~=&+-]+$');
+      var voice = null;
+      function closeVoice() { if (voice) { voice.box.remove(); voice = null; } }
+      function openVoice(url, source, origin) {
+        closeVoice();
+        var box = document.createElement('div');
+        box.id = 'voice'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Thu âm tư vấn');
+        box.innerHTML = '<header><b>Thu âm tư vấn</b><button type="button" aria-label="Đóng">×</button></header>';
+        var fr = document.createElement('iframe');
+        fr.title = 'Ghi âm tư vấn'; fr.allow = 'microphone; autoplay'; fr.src = url;
+        box.appendChild(fr);
+        box.querySelector('button').addEventListener('click', closeVoice);
+        document.body.appendChild(box);
+        voice = { box: box, frame: fr, source: source, origin: origin };
+      }
+      window.addEventListener('message', function (ev) {
+        if (!voice || ev.origin !== location.origin || ev.source !== voice.frame.contentWindow) return;
+        var d = ev.data || {};
+        if (d.type === 'canifa-voice:graded' && d.attempt) {
+          try { voice.source.postMessage({ type: 'canifa-voice:graded', attempt: { id: String(d.attempt.id || ''), question_id: String(d.attempt.question_id || '') } }, voice.origin); } catch (e) { /* app frame reloaded */ }
+        } else if (d.type === 'canifa-voice:close') closeVoice();
+      });
+
       if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) { /* optional */ } }
 
       var f = document.createElement('iframe');
