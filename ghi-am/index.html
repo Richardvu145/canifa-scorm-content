@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#D62D29">
+<title>Ghi âm tư vấn · Learning Hub</title>
+<!--
+  Canifa Learning Hub – trang ghi âm cho câu hỏi "Thu âm tư vấn (AI chấm)" (Vũ 21/12/2026).
+  Vì sao ở đây: khung Apps Script của Google không cho dùng micro (thuộc tính allow của iframe không có
+  "microphone"), nên app mở trang này ở tab riêng. Trang nhận câu hỏi + phiên đăng nhập qua phần # của địa chỉ
+  (không gửi lên máy chủ GitHub), xoá ngay khỏi thanh địa chỉ, ghi âm, gửi Edge voice-grade (Gemini chấm),
+  rồi báo lại cho app. Bản ghi không lưu ở đâu cả: Edge chấm xong là bỏ, chỉ lưu bản chữ + điểm + nhận xét.
+-->
+<style>
+  :root { --red: #D62D29; --red-soft: #FCE9E8; --ink: #333E48; --muted: #6B7177; --line: #E3E5E8; --bg: #F6F7F8;
+    --ok: #047857; --ok-soft: #D1FAE5; --warn: #B45309; --warn-soft: #FEF3C7; --bad: #B91C1C; --bad-soft: #FEE2E2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Google Sans", Montserrat, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  header { display: flex; align-items: center; gap: 10px; }
+  header b { font-size: 15px; letter-spacing: .02em; color: var(--red); }
+  header span { color: var(--muted); font-size: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
+  h1 { margin: 0; font-size: 18px; line-height: 1.35; }
+  p { margin: 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .quote { border-left: 4px solid var(--red); background: var(--bg); padding: 10px 12px; border-radius: 0 10px 10px 0; font-style: italic; font-weight: 600; }
+  .hint { background: var(--bg); padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+  .center { display: grid; justify-items: center; text-align: center; gap: 10px; }
+  .mic { width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--red); color: #fff; display: grid; place-items: center; cursor: pointer;
+    box-shadow: 0 0 0 10px var(--red-soft); -webkit-tap-highlight-color: transparent; }
+  .mic svg { width: 40px; height: 40px; }
+  .mic--on { animation: pulse 1.4s ease-in-out infinite; }
+  .mic--on .sq { display: block; } .mic--on .mi { display: none; } .sq { display: none; width: 30px; height: 30px; border-radius: 6px; background: #fff; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 18px rgba(214,45,41,.12); } }
+  @media (prefers-reduced-motion: reduce) { .mic--on { animation: none; } }
+  .timer { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 700; }
+  .meter { width: 100%; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--red); transition: width .08s linear; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 12px; border: 2px solid var(--line);
+    background: #fff; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; width: 100%; }
+  .btn--primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn[disabled] { opacity: .55; cursor: default; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  audio { width: 100%; }
+  .st { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; font-weight: 700; font-size: 14px; }
+  .st--ok { background: var(--ok-soft); color: var(--ok); } .st--part { background: var(--warn-soft); color: var(--warn); } .st--bad { background: var(--bad-soft); color: var(--bad); }
+  .big { font-size: 44px; font-weight: 800; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .bar { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 3em; gap: 8px; align-items: center; font-size: 14px; }
+  .bar span:nth-child(2) { display: block; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar span:nth-child(2) i { display: block; height: 100%; background: var(--ink); border-radius: 99px; }
+  .bar b { text-align: right; }
+  .alert { padding: 10px 12px; border-radius: 10px; font-size: 14px; background: var(--warn-soft); color: var(--warn); }
+  .alert--bad { background: var(--bad-soft); color: var(--bad); }
+  .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--red); border-radius: 50%; animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  /* Hộp xin quyền micro: một nút Đồng ý (Vũ). */
+  .sheet { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: grid; align-items: end; justify-items: center; padding: 12px; z-index: 10; }
+  .sheet[hidden] { display: none; }
+  .sheet .card { width: min(520px, 100%); margin-bottom: env(safe-area-inset-bottom); }
+  ol { margin: 0; padding-left: 1.2em; font-size: 14px; display: grid; gap: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><b>CANIFA</b><span>Learning Hub · Ghi âm tư vấn</span></header>
+
+  <section class="card" id="scene">
+    <p class="muted">Đang tải câu hỏi…</p>
+  </section>
+
+  <section class="card center" id="rec" hidden>
+    <button class="mic" id="mic" type="button" aria-label="Bắt đầu ghi âm">
+      <svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+      <span class="sq" aria-hidden="true"></span>
+    </button>
+    <p class="timer" id="timer" aria-live="polite">0:00</p>
+    <div class="meter" aria-hidden="true"><i id="level"></i></div>
+    <p class="muted" id="recHint">Bấm micro để bắt đầu nói. Bấm lại để dừng.</p>
+  </section>
+
+  <section class="card" id="review" hidden>
+    <p><b>Nghe lại bản ghi</b></p>
+    <audio id="player" controls playsinline></audio>
+    <p class="alert alert--bad" id="sendErr" hidden></p>
+    <div class="row">
+      <button class="btn" id="again" type="button">Ghi lại</button>
+      <button class="btn btn--primary" id="send" type="button">Gửi chấm điểm</button>
+    </div>
+  </section>
+
+  <section class="card center" id="wait" hidden>
+    <div class="spin" aria-hidden="true"></div>
+    <p><b>AI đang nghe và chấm…</b></p>
+    <p class="muted">Thường mất vài giây.</p>
+  </section>
+
+  <section class="card" id="result" hidden></section>
+
+  <p class="alert alert--bad" id="fatal" hidden></p>
+</main>
+
+<div class="sheet" id="askMic" hidden role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="card">
+    <h1 id="askTitle">Cho phép dùng micro</h1>
+    <p>Để AI chấm phần tư vấn của bạn, Learning Hub cần dùng micro. Bản ghi được xoá ngay sau khi chấm, chỉ lưu bản chữ và điểm.</p>
+    <div id="blockedHelp" hidden class="alert">
+      <p><b>Micro đang bị chặn.</b> Hãy mở lại quyền rồi bấm Đồng ý:</p>
+      <ol id="helpSteps"></ol>
+    </div>
+    <button class="btn btn--primary" id="allow" type="button">Đồng ý</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // 1. Tham số từ phần # (không đi qua máy chủ), xoá ngay khỏi thanh địa chỉ và lịch sử.
+  var P = new URLSearchParams(location.hash.replace(/^#/, ''));
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
+  var cfg = { q: P.get('q') || '', c: P.get('c') || '', u: (P.get('u') || '').replace(/\/+$/, ''), k: P.get('k') || '', t: P.get('t') || '', o: P.get('o') || '' };
+  var UUID = /^[0-9a-f-]{36}$/i;
+  var okBase = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.u);
+  var okOrigin = /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com|github\.io)$/.test(cfg.o);
+  function fatal(msg) { $('fatal').textContent = msg; $('fatal').hidden = false; $('scene').hidden = true; $('rec').hidden = true; }
+  if (!UUID.test(cfg.q) || !UUID.test(cfg.c) || !okBase || !cfg.k || !cfg.t) {
+    fatal('Trang ghi âm cần được mở từ câu hỏi thu âm trong Learning Hub. Hãy quay lại bài kiểm tra và bấm nút micro.');
+    return;
+  }
+
+  var seconds = 45, stream = null, rec = null, chunks = [], blob = null, mime = '', startAt = 0, tick = null, ctx = null, raf = null, duration = 0;
+
+  function headers() { return { apikey: cfg.k, Authorization: 'Bearer ' + cfg.t, 'Content-Type': 'application/json' }; }
+
+  // 2. Câu hỏi (view question_bank_learner: không có đáp án mẫu).
+  fetch(cfg.u + '/rest/v1/question_bank_learner?select=prompt,options_json,question_type&id=eq.' + encodeURIComponent(cfg.q), { headers: headers() })
+    .then(function (r) { if (r.status === 401) throw new Error('auth'); return r.json(); })
+    .then(function (rows) {
+      var q = rows && rows[0];
+      if (!q || q.question_type !== 'VOICE') throw new Error('missing');
+      var o = q.options_json || {};
+      seconds = Math.max(10, Math.min(120, Number(o.seconds) || 45));
+      $('scene').innerHTML = '<h1>' + esc(q.prompt) + '</h1>' +
+        '<p class="muted">Tình huống khách hàng</p><p class="quote">' + esc(o.scenario) + '</p>' +
+        (o.task ? '<p>' + esc(o.task) + '</p>' : '') + (o.hint ? '<p class="hint"><b>Gợi ý:</b> ' + esc(o.hint) + '</p>' : '') +
+        '<p class="muted">Nói tối đa <b>' + seconds + ' giây</b>. AI chấm Nội dung, Tốc độ và Ngữ điệu. Từ 80% là đạt.</p>';
+      $('rec').hidden = false;
+    })
+    .catch(function (e) {
+      fatal(e.message === 'auth' ? 'Phiên đăng nhập đã hết hạn. Hãy quay lại Learning Hub và bấm nút micro lần nữa.' : 'Không tải được câu hỏi. Kiểm tra mạng rồi quay lại Learning Hub và bấm nút micro lần nữa.');
+    });
+
+  // 3. Quyền micro: hỏi trước bằng hộp có 1 nút "Đồng ý" rồi mới gọi getUserMedia (trình duyệt hiện hộp của nó).
+  function helpSteps() {
+    var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var steps = ios
+      ? ['Bấm biểu tượng "aA" (hoặc ổ khoá) bên trái thanh địa chỉ.', 'Chọn "Cài đặt trang web" → Micrô → Cho phép.', 'Nếu vẫn bị chặn: Cài đặt iPhone → Safari → Micrô → Hỏi hoặc Cho phép.']
+      : /Android/.test(ua)
+        ? ['Bấm biểu tượng ổ khoá / cài đặt bên trái thanh địa chỉ.', 'Chọn Quyền → Micrô → Cho phép.', 'Nếu không thấy: Cài đặt điện thoại → Ứng dụng → Chrome → Quyền → Micrô → Cho phép.']
+        : ['Bấm biểu tượng ổ khoá bên trái thanh địa chỉ.', 'Chuyển Micrô sang Cho phép.', 'Tải lại trang nếu trình duyệt yêu cầu.'];
+    $('helpSteps').innerHTML = steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+  }
+  function askMic(blocked) {
+    $('blockedHelp').hidden = !blocked;
+    if (blocked) helpSteps();
+    $('askMic').hidden = false;
+    $('allow').focus();
+  }
+  function getMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return Promise.reject(Object.assign(new Error('Trình duyệt này chưa ghi âm được. Hãy mở bằng Safari (iPhone) hoặc Chrome (Android) bản mới.'), { unsupported: true }));
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  }
+  $('allow').addEventListener('click', function () {
+    getMic().then(function (s) { $('askMic').hidden = true; stream = s; startRec(); })
+      .catch(function (e) {
+        if (e.unsupported) { $('askMic').hidden = true; fatal(e.message); return; }
+        askMic(true);
+      });
+  });
+
+  function pickMime() {
+    var list = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/aac'];
+    for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) return list[i];
+    return '';
+  }
+  function fmt(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+  function meter() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      ctx = new AC(); var src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+      var buf = new Uint8Array(an.fftSize);
+      (function loop() {
+        an.getByteTimeDomainData(buf); var peak = 0;
+        for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+        $('level').style.width = Math.min(100, peak / 64 * 100) + '%';
+        raf = requestAnimationFrame(loop);
+      })();
+    } catch (e) { /* meter is optional */ }
+  }
+
+  function startRec() {
+    mime = pickMime(); chunks = []; blob = null;
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }); }
+    catch (e) { rec = new MediaRecorder(stream); }
+    mime = (rec.mimeType || mime || 'audio/webm').split(';')[0];
+    rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    rec.onstop = function () {
+      duration = (Date.now() - startAt) / 1000;
+      clearInterval(tick); cancelAnimationFrame(raf); $('level').style.width = '0';
+      if (ctx) { try { ctx.close(); } catch (e) { /* closed */ } ctx = null; }
+      stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
+      $('mic').classList.remove('mic--on'); $('mic').setAttribute('aria-label', 'Bắt đầu ghi âm');
+      blob = new Blob(chunks, { type: mime });
+      if (duration < 2 || blob.size < 800) { $('recHint').textContent = 'Bản ghi quá ngắn. Bấm micro và nói lại nhé.'; return; }
+      $('player').src = URL.createObjectURL(blob);
+      $('rec').hidden = true; $('review').hidden = false; $('sendErr').hidden = true;
+    };
+    rec.start(1000);
+    startAt = Date.now();
+    $('mic').classList.add('mic--on'); $('mic').setAttribute('aria-label', 'Dừng ghi âm');
+    $('recHint').textContent = 'Đang ghi âm… Bấm lại để dừng.';
+    tick = setInterval(function () {
+      var s = (Date.now() - startAt) / 1000;
+      $('timer').textContent = fmt(s) + ' / ' + fmt(seconds);
+      if (s >= seconds) stopRec();
+    }, 250);
+    meter();
+  }
+  function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
+
+  $('mic').addEventListener('click', function () {
+    if (rec && rec.state === 'recording') { stopRec(); return; }
+    if (!navigator.permissions || !navigator.permissions.query) { askMic(false); return; }
+    navigator.permissions.query({ name: 'microphone' }).then(function (p) {
+      if (p.state === 'granted') getMic().then(function (s) { stream = s; startRec(); }).catch(function () { askMic(true); });
+      else askMic(p.state === 'denied');
+    }).catch(function () { askMic(false); });
+  });
+
+  $('again').addEventListener('click', function () {
+    blob = null; $('review').hidden = true; $('result').hidden = true; $('rec').hidden = false;
+    $('timer').textContent = '0:00'; $('recHint').textContent = 'Bấm micro để bắt đầu nói. Bấm lại để dừng.';
+  });
+
+  // 4. Gửi Edge voice-grade (Gemini). 503 = Google đang bận: giữ bản ghi, cho gửi lại.
+  function toBase64(b) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(b);
+    });
+  }
+  $('send').addEventListener('click', function () {
+    if (!blob) return;
+    $('send').disabled = true; $('again').disabled = true; $('sendErr').hidden = true; $('wait').hidden = false;
+    toBase64(blob).then(function (b64) {
+      return fetch(cfg.u + '/functions/v1/voice-grade', { method: 'POST', headers: headers(),
+        body: JSON.stringify({ action: 'GRADE', quiz_config_id: cfg.c, question_id: cfg.q, audio: b64, mime: mime, seconds: Math.round(duration) }) });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; });
+    }).then(function (x) {
+      $('wait').hidden = true; $('send').disabled = false; $('again').disabled = false;
+      if (x.status === 200 && x.body && x.body.ok && x.body.attempt) { showResult(x.body.attempt); return; }
+      var msg = x.status === 401 ? 'Phiên đăng nhập đã hết hạn. Hãy quay lại Learning Hub và bấm nút micro lần nữa.'
+        : (x.body && (x.body.message || x.body.error)) || 'Chưa chấm được. Vui lòng bấm Gửi chấm điểm lần nữa.';
+      $('sendErr').textContent = msg; $('sendErr').hidden = false;
+      if (x.status === 503) $('send').textContent = 'Chấm lại';
+    }).catch(function () {
+      $('wait').hidden = true; $('send').disabled = false; $('again').disabled = false;
+      $('sendErr').textContent = 'Mất kết nối mạng. Kiểm tra mạng rồi bấm Gửi chấm điểm lần nữa.'; $('sendErr').hidden = false;
+    });
+  });
+
+  function bar(label, v) {
+    v = Math.max(0, Math.min(100, Number(v) || 0));
+    return '<div class="bar"><span>' + esc(label) + '</span><span><i style="width:' + v + '%"></i></span><b>' + v + '%</b></div>';
+  }
+  function showResult(a) {
+    var pct = Number(a.score_percent) || 0, pass = pct >= 80, k = pass ? 'ok' : pct > 0 ? 'part' : 'bad';
+    $('review').hidden = true;
+    $('result').innerHTML = '<div class="center"><p class="muted">Kết quả AI chấm</p><p class="big">' + pct + '%</p>' +
+      '<span class="st st--' + k + '">' + (pass ? '✓ Đạt' : '! Chưa đạt') + '</span></div>' +
+      (a.transcript ? '<p class="quote">"' + esc(a.transcript) + '"</p>' : '<p class="alert">AI chưa nghe rõ lời nói trong bản ghi.</p>') +
+      bar('Nội dung & từ khóa', a.score_content) + bar('Tốc độ & trôi chảy', a.score_pace) + bar('Ngữ điệu & thái độ', a.score_tone) +
+      (a.feedback ? '<p class="hint">' + esc(a.feedback) + '</p>' : '') +
+      '<p class="muted">Kết quả đã được gửi về bài làm. Bạn có thể ghi âm lại nếu muốn cải thiện điểm.</p>' +
+      '<button class="btn btn--primary" id="back" type="button">Quay lại bài làm</button>' +
+      '<button class="btn" id="redo" type="button">Ghi âm lại</button>' +
+      '<p class="muted" id="backHint" hidden>Hãy chuyển về tab Learning Hub để làm tiếp.</p>';
+    $('result').hidden = false;
+    // Báo cho app (nếu tab này được app mở). App vẫn tự kiểm tra lại trong cơ sở dữ liệu.
+    try { if (window.opener && okOrigin) window.opener.postMessage({ type: 'canifa-voice:graded', attempt: { id: a.id, question_id: a.question_id } }, cfg.o); } catch (e) { /* opener gone */ }
+    $('back').addEventListener('click', function () { window.close(); setTimeout(function () { $('backHint').hidden = false; }, 300); });
+    $('redo').addEventListener('click', function () { $('result').hidden = true; $('again').click(); });
+  }
+})();
+</script>
+</body>
+</html>
