@@ -128,6 +128,7 @@
   var cfg = { q: P.get('q') || '', c: P.get('c') || '', u: (P.get('u') || '').replace(/\/+$/, ''), k: P.get('k') || '', t: P.get('t') || '', o: P.get('o') || '' };
   var UUID = /^[0-9a-f-]{36}$/i;
   var okBase = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.u);
+  var embedded = window.parent !== window; // shown inside the installed app's overlay (app/index.html)
   var okOrigin = /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com|github\.io)$/.test(cfg.o);
   function fatal(msg) { $('fatal').textContent = msg; $('fatal').hidden = false; $('scene').hidden = true; $('rec').hidden = true; }
   if (!UUID.test(cfg.q) || !UUID.test(cfg.c) || !okBase || !cfg.k || !cfg.t) {
@@ -301,7 +302,12 @@
     $('result').hidden = false;
     // Báo cho app (nếu tab này được app mở). App vẫn tự kiểm tra lại trong cơ sở dữ liệu.
     try { if (window.opener && okOrigin) window.opener.postMessage({ type: 'canifa-voice:graded', attempt: { id: a.id, question_id: a.question_id } }, cfg.o); } catch (e) { /* opener gone */ }
-    $('back').addEventListener('click', function () { window.close(); setTimeout(function () { $('backHint').hidden = false; }, 300); });
+    // Inside the installed app (shell overlay, same origin): the shell forwards the result and closes the overlay.
+    if (embedded) { try { window.parent.postMessage({ type: 'canifa-voice:graded', attempt: { id: a.id, question_id: a.question_id } }, location.origin); } catch (e) { /* shell gone */ } }
+    $('back').addEventListener('click', function () {
+      if (embedded) { try { window.parent.postMessage({ type: 'canifa-voice:close' }, location.origin); } catch (e) { /* shell gone */ } return; }
+      window.close(); setTimeout(function () { $('backHint').hidden = false; }, 300);
+    });
     $('redo').addEventListener('click', function () { $('result').hidden = true; $('again').click(); });
   }
 })();
