@@ -13,6 +13,8 @@
   "microphone"), nên app mở trang này ở tab riêng. Trang nhận câu hỏi + phiên đăng nhập qua phần # của địa chỉ
   (không gửi lên máy chủ GitHub), xoá ngay khỏi thanh địa chỉ, ghi âm, gửi Edge voice-grade (Gemini chấm),
   rồi báo lại cho app. Bản ghi không lưu ở đâu cả: Edge chấm xong là bỏ, chỉ lưu bản chữ + điểm + nhận xét.
+  m=chat (Vũ 28/12/2026): nhân viên hỏi trợ lý Aii bằng giọng nói. Trang chỉ ghi âm tối đa 30 giây rồi đưa bản ghi
+  cho app đã mở nó (postMessage) và tự đóng; app đổi thành chữ. Không nhận phiên đăng nhập, không gửi đi đâu khác.
 -->
 <style>
   :root { --red: #D62D29; --red-soft: #FCE9E8; --ink: #333E48; --muted: #6B7177; --line: #E3E5E8; --bg: #F6F7F8;
@@ -67,7 +69,7 @@
 </head>
 <body>
 <main>
-  <header><b>CANIFA</b><span>Learning Hub · Ghi âm tư vấn</span></header>
+  <header><b>CANIFA</b><span id="where">Learning Hub · Ghi âm tư vấn</span></header>
 
   <section class="card" id="scene">
     <p class="muted">Đang tải câu hỏi…</p>
@@ -107,7 +109,7 @@
 <div class="sheet" id="askMic" hidden role="dialog" aria-modal="true" aria-labelledby="askTitle">
   <div class="card">
     <h1 id="askTitle">Cho phép dùng micro</h1>
-    <p>Để AI chấm phần tư vấn của bạn, Learning Hub cần dùng micro. Bản ghi được xoá ngay sau khi chấm, chỉ lưu bản chữ và điểm.</p>
+    <p id="askWhy">Để AI chấm phần tư vấn của bạn, Learning Hub cần dùng micro. Bản ghi được xoá ngay sau khi chấm, chỉ lưu bản chữ và điểm.</p>
     <div id="blockedHelp" hidden class="alert">
       <p><b>Micro đang bị chặn.</b> Hãy mở lại quyền rồi bấm Đồng ý:</p>
       <ol id="helpSteps"></ol>
@@ -125,13 +127,22 @@
   // 1. Tham số từ phần # (không đi qua máy chủ), xoá ngay khỏi thanh địa chỉ và lịch sử.
   var P = new URLSearchParams(location.hash.replace(/^#/, ''));
   try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
-  var cfg = { q: P.get('q') || '', c: P.get('c') || '', u: (P.get('u') || '').replace(/\/+$/, ''), k: P.get('k') || '', t: P.get('t') || '', o: P.get('o') || '' };
+  var cfg = { q: P.get('q') || '', c: P.get('c') || '', u: (P.get('u') || '').replace(/\/+$/, ''), k: P.get('k') || '', t: P.get('t') || '', o: P.get('o') || '', n: P.get('n') || '' };
+  var chat = P.get('m') === 'chat'; // a question for Aii instead of a quiz answer
   var UUID = /^[0-9a-f-]{36}$/i;
   var okBase = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.u);
   var embedded = window.parent !== window; // shown inside the installed app's overlay (app/index.html)
   var okOrigin = /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com|github\.io)$/.test(cfg.o);
   function fatal(msg) { $('fatal').textContent = msg; $('fatal').hidden = false; $('scene').hidden = true; $('rec').hidden = true; }
-  if (!UUID.test(cfg.q) || !UUID.test(cfg.c) || !okBase || !cfg.k || !cfg.t) {
+  if (chat) {
+    if (!/^[0-9a-z]{8,40}$/i.test(cfg.n) || !/^https:\/\/n-[a-z0-9-]+-script\.googleusercontent\.com$/.test(cfg.o) || !(embedded || window.opener)) {
+      fatal('Trang này cần được mở bằng nút micro trong khung chat Aii. Hãy quay lại Learning Hub và bấm nút micro.');
+      return;
+    }
+    document.title = 'Hỏi Aii bằng giọng nói · Learning Hub';
+    $('where').textContent = 'Learning Hub · Hỏi Aii bằng giọng nói';
+    $('askWhy').textContent = 'Để nghe câu hỏi của bạn, Learning Hub cần dùng micro. Bản ghi được đổi thành chữ rồi xoá ngay.';
+  } else if (!UUID.test(cfg.q) || !UUID.test(cfg.c) || !okBase || !cfg.k || !cfg.t) {
     fatal('Trang ghi âm cần được mở từ câu hỏi thu âm trong Learning Hub. Hãy quay lại bài kiểm tra và bấm nút micro.');
     return;
   }
@@ -141,7 +152,7 @@
   function headers() { return { apikey: cfg.k, Authorization: 'Bearer ' + cfg.t, 'Content-Type': 'application/json' }; }
 
   // 2. Câu hỏi (view question_bank_learner: không có đáp án mẫu).
-  fetch(cfg.u + '/rest/v1/question_bank_learner?select=prompt,options_json,question_type&id=eq.' + encodeURIComponent(cfg.q), { headers: headers() })
+  if (!chat) fetch(cfg.u + '/rest/v1/question_bank_learner?select=prompt,options_json,question_type&id=eq.' + encodeURIComponent(cfg.q), { headers: headers() })
     .then(function (r) { if (r.status === 401) throw new Error('auth'); return r.json(); })
     .then(function (rows) {
       var q = rows && rows[0];
@@ -157,6 +168,22 @@
     .catch(function (e) {
       fatal(e.message === 'auth' ? 'Phiên đăng nhập đã hết hạn. Hãy quay lại Learning Hub và bấm nút micro lần nữa.' : 'Không tải được câu hỏi. Kiểm tra mạng rồi quay lại Learning Hub và bấm nút micro lần nữa.');
     });
+
+  /** Aii: hand the recording to the app that opened this page, then leave. The app answers "got" (the installed app closes the layer itself). */
+  function deliver() {
+    $('mic').disabled = true; $('recHint').textContent = 'Đang chuyển câu hỏi cho Aii…';
+    toBase64(blob).then(function (b64) {
+      var msg = { type: 'canifa-voice:audio', id: cfg.n, audio: b64, mime: mime };
+      if (embedded) { window.parent.postMessage(msg, location.origin); return; }
+      var late = setTimeout(function () { fatal('Chưa chuyển được câu hỏi về Learning Hub. Hãy quay lại khung chat và bấm micro lần nữa, hoặc dùng nút micro trên bàn phím điện thoại.'); }, 4000);
+      window.addEventListener('message', function (ev) {
+        if (ev.source !== window.opener || ev.origin !== cfg.o || !ev.data || ev.data.type !== 'canifa-voice:got' || ev.data.id !== cfg.n) return;
+        clearTimeout(late); window.close();
+        setTimeout(function () { $('recHint').textContent = 'Xong rồi. Bạn quay lại tab Learning Hub để xem câu trả lời nhé.'; }, 300);
+      });
+      window.opener.postMessage(msg, cfg.o);
+    }).catch(function () { fatal('Chưa chuyển được câu hỏi. Hãy quay lại Learning Hub và bấm micro lần nữa.'); });
+  }
 
   // 3. Quyền micro: hỏi trước bằng hộp có 1 nút "Đồng ý" rồi mới gọi getUserMedia (trình duyệt hiện hộp của nó).
   function helpSteps() {
@@ -222,14 +249,15 @@
       stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
       $('mic').classList.remove('mic--on'); $('mic').setAttribute('aria-label', 'Bắt đầu ghi âm');
       blob = new Blob(chunks, { type: mime });
-      if (duration < 2 || blob.size < 800) { $('recHint').textContent = 'Bản ghi quá ngắn. Bấm micro và nói lại nhé.'; return; }
+      if (duration < (chat ? 1 : 2) || blob.size < 800) { $('recHint').textContent = 'Bản ghi quá ngắn. Bấm micro và nói lại nhé.'; return; }
+      if (chat) { deliver(); return; }
       $('player').src = URL.createObjectURL(blob);
       $('rec').hidden = true; $('review').hidden = false; $('sendErr').hidden = true;
     };
     rec.start(1000);
     startAt = Date.now();
     $('mic').classList.add('mic--on'); $('mic').setAttribute('aria-label', 'Dừng ghi âm');
-    $('recHint').textContent = 'Đang ghi âm… Bấm lại để dừng.';
+    $('recHint').textContent = chat ? 'Aii đang nghe… Nói xong, bấm nút đỏ để gửi.' : 'Đang ghi âm… Bấm lại để dừng.';
     tick = setInterval(function () {
       var s = (Date.now() - startAt) / 1000;
       $('timer').textContent = fmt(s) + ' / ' + fmt(seconds);
@@ -252,6 +280,13 @@
     blob = null; $('review').hidden = true; $('result').hidden = true; $('rec').hidden = false;
     $('timer').textContent = '0:00'; $('recHint').textContent = 'Bấm micro để bắt đầu nói. Bấm lại để dừng.';
   });
+
+  if (chat) { // the person already tapped the microphone in the chat: listen at once
+    seconds = 30;
+    $('scene').innerHTML = '<h1>Bạn muốn hỏi Aii điều gì?</h1><p class="muted">Nói tối đa 30 giây. Vui lòng không đọc tên hoặc số điện thoại của khách.</p>';
+    $('rec').hidden = false;
+    getMic().then(function (s) { stream = s; startRec(); }).catch(function (e) { if (e.unsupported) fatal(e.message); else if (e.name === 'NotFoundError') fatal('Máy này chưa có micro. Bạn quay lại khung chat và gõ câu hỏi nhé.'); else askMic(e.name === 'NotAllowedError'); });
+  }
 
   // 4. Gửi Edge voice-grade (Gemini). 503 = Google đang bận: giữ bản ghi, cho gửi lại.
   function toBase64(b) {
