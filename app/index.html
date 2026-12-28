@@ -81,7 +81,7 @@
         var d = ev.data;
         if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf('canifa-hub:') !== 0) return;
         if (d.type === 'canifa-hub:get') {
-          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault(), features: ['voice'] }, ev.origin);
+          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault(), features: ['voice', 'chat'] }, ev.origin);
         } else if (d.type === 'canifa-hub:set' && KEY_OK.test(d.key || '')) {
           var v = vault();
           if (d.value == null) delete v[d.key]; else v[d.key] = String(d.value).slice(0, 20000);
@@ -102,11 +102,12 @@
       function closeVoice() { if (voice) { voice.box.remove(); voice = null; } }
       function openVoice(url, source, origin) {
         closeVoice();
+        var name = /[#&]m=chat(&|$)/.test(url) ? 'Hỏi Aii bằng giọng nói' : 'Thu âm tư vấn'; // Aii: Vũ 28/12/2026
         var box = document.createElement('div');
-        box.id = 'voice'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Thu âm tư vấn');
-        box.innerHTML = '<header><b>Thu âm tư vấn</b><button type="button" aria-label="Đóng">×</button></header>';
+        box.id = 'voice'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', name);
+        box.innerHTML = '<header><b>' + name + '</b><button type="button" aria-label="Đóng">×</button></header>';
         var fr = document.createElement('iframe');
-        fr.title = 'Ghi âm tư vấn'; fr.allow = 'microphone; autoplay'; fr.src = url;
+        fr.title = name; fr.allow = 'microphone; autoplay'; fr.src = url;
         box.appendChild(fr);
         box.querySelector('button').addEventListener('click', closeVoice);
         document.body.appendChild(box);
@@ -117,6 +118,9 @@
         var d = ev.data || {};
         if (d.type === 'canifa-voice:graded' && d.attempt) {
           try { voice.source.postMessage({ type: 'canifa-voice:graded', attempt: { id: String(d.attempt.id || ''), question_id: String(d.attempt.question_id || '') } }, voice.origin); } catch (e) { /* app frame reloaded */ }
+        } else if (d.type === 'canifa-voice:audio' && typeof d.audio === 'string') {
+          try { voice.source.postMessage({ type: 'canifa-voice:audio', id: String(d.id || ''), audio: d.audio, mime: String(d.mime || '') }, voice.origin); } catch (e) { /* app frame reloaded */ }
+          closeVoice();
         } else if (d.type === 'canifa-voice:close') closeVoice();
       });
 
