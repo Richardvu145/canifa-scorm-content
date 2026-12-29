@@ -4,10 +4,46 @@
  * Mã vạch được đọc ngay trên máy bằng zxing-wasm (MIT, thư mục lib-3.1.9), không gửi hình ra ngoài lúc đang ngắm.
  *   CanifaScan.warm()            nạp sẵn bộ đọc (khoảng 0,4 MB, máy giữ lại cho lần sau)
  *   CanifaScan.open(done)        done({ barcode, image }) | done({ closed: 'x' | 'blocked' })   image = JPEG base64 phần đang thấy trên màn hình
+ *   CanifaScan.stop()            trả camera lại cho máy. Giữa hai lần quét camera chỉ tạm nghỉ, để máy không hỏi quyền lại mỗi lần (Vũ 29/12/2026 23:10)
  */
 (function () {
   var LIB = new URL('lib-3.1.9/', document.currentScript.src).href;
-  var reader = null, now = null;
+  var IDLE = 10 * 60 * 1000; // nobody scans for this long: the camera is given back
+  var reader = null, now = null, kept = null, idle = 0;
+
+  function stop() {
+    clearTimeout(idle);
+    if (kept) kept.getTracks().forEach(function (t) { t.stop(); });
+    kept = null;
+  }
+  function rest() {
+    clearTimeout(idle);
+    if (!kept) return;
+    kept.getVideoTracks()[0].enabled = false;
+    idle = setTimeout(stop, IDLE);
+  }
+  /** The camera of the last scan when it still gives pictures, else a new one: only then does the phone ask. */
+  async function camera(video) {
+    clearTimeout(idle);
+    var track = kept && kept.getVideoTracks()[0];
+    if (track && track.readyState === 'live') {
+      track.enabled = true;
+      video.srcObject = kept;
+      var shown = await new Promise(function (ok) {
+        var late = setTimeout(function () { ok(false); }, 1500);
+        video.addEventListener('playing', function () { clearTimeout(late); ok(!track.muted); }, { once: true });
+        video.play().catch(function () {});
+      });
+      if (shown) return kept;
+    }
+    stop();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
+    var got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    stop(); kept = got;
+    video.srcObject = kept;
+    await video.play().catch(function () {});
+    return kept;
+  }
 
   function warm() {
     return reader || (reader = new Promise(function (ok, no) {
@@ -46,7 +82,9 @@
     function finish(result) {
       if (closed) return;
       closed = true; now = null;
-      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      video.srcObject = null;
+      if (torch.getAttribute('aria-pressed') === 'true') stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: false }] }).catch(function () {});
+      if (stream) rest();
       document.removeEventListener('visibilitychange', away); document.removeEventListener('keydown', key);
       box.remove(); done(result);
     }
@@ -88,11 +126,8 @@
 
     (async function () {
       try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
-        var got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-        if (closed) return got.getTracks().forEach(function (t) { t.stop(); });
-        stream = got; video.srcObject = stream;
-        await video.play().catch(function () {});
+        stream = await camera(video);
+        if (closed) { video.srcObject = null; if (!now) stop(); return; }
       } catch (e) {
         if (closed) return;
         hint.textContent = e && e.name === 'NotAllowedError'
@@ -117,5 +152,5 @@
     })();
   }
 
-  window.CanifaScan = { warm: warm, open: open };
+  window.CanifaScan = { warm: warm, open: open, stop: function () { if (now) now({ closed: 'x' }); stop(); } };
 })();
