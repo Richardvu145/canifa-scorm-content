@@ -89,7 +89,8 @@
         } else if (d.type === 'canifa-hub:voice' && typeof d.url === 'string' && VOICE_URL.test(d.url)) {
           openVoice(d.url, ev.source, ev.origin);
         } else if (d.type === 'canifa-hub:scan') {
-          scan(d.warm === true, ev.source, ev.origin);
+          if (d.stop === true) { if (window.CanifaScan) window.CanifaScan.stop(); } // the chat was closed
+          else scan(d.warm === true, ev.source, ev.origin);
         } else if (d.type === 'canifa-hub:ready') {
           var l = document.getElementById('loading'); if (l) l.remove();
         }
