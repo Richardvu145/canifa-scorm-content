@@ -81,13 +81,15 @@
         var d = ev.data;
         if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf('canifa-hub:') !== 0) return;
         if (d.type === 'canifa-hub:get') {
-          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault(), features: ['voice'] }, ev.origin);
+          ev.source.postMessage({ type: 'canifa-hub:vault', items: vault(), features: ['voice', 'scan'] }, ev.origin);
         } else if (d.type === 'canifa-hub:set' && KEY_OK.test(d.key || '')) {
           var v = vault();
           if (d.value == null) delete v[d.key]; else v[d.key] = String(d.value).slice(0, 20000);
           saveVault(v);
         } else if (d.type === 'canifa-hub:voice' && typeof d.url === 'string' && VOICE_URL.test(d.url)) {
           openVoice(d.url, ev.source, ev.origin);
+        } else if (d.type === 'canifa-hub:scan') {
+          scan(d.warm === true, ev.source, ev.origin);
         } else if (d.type === 'canifa-hub:ready') {
           var l = document.getElementById('loading'); if (l) l.remove();
         }
@@ -120,6 +122,18 @@
         } else if (d.type === 'canifa-voice:close') closeVoice();
       });
 
+      /* Live barcode scan (Vũ 29/12/2026): same reason, same way. quet/quet.js is loaded when the chat opens. */
+      var scanner = null;
+      function scan(warm, source, origin) {
+        function reply(r) { try { source.postMessage(Object.assign({ type: 'canifa-scan:result' }, r), origin); } catch (e) { /* app frame reloaded */ } f.focus(); }
+        scanner = scanner || new Promise(function (ok, no) {
+          var s = document.createElement('script'); s.src = 'quet/quet.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s);
+        });
+        scanner.then(function () {
+          if (warm) window.CanifaScan.warm().catch(function () { /* tried again when the camera opens */ }); else window.CanifaScan.open(reply);
+        }, function () { scanner = null; if (!warm) reply({ closed: 'blocked' }); });
+      }
+
       if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) { /* optional */ } }
 
       var f = document.createElement('iframe');
@@ -127,7 +141,8 @@
       f.title = 'CANIFA Learning Hub';
       f.allow = 'fullscreen; encrypted-media; picture-in-picture; autoplay; clipboard-write';
       f.allowFullscreen = true;
-      f.src = EXEC;
+      // ?dev=1: the trial version, which Google only opens for the project's own editors.
+      f.src = /[?&]dev=1(&|$)/.test(location.search) ? 'https://script.google.com/macros/s/AKfycbw3HPXfazVw45PKGQE0sYYjeRxGbKU1SLcihjjdqxNE/dev' : EXEC;
       f.addEventListener('load', function () { setTimeout(function () { var l = document.getElementById('loading'); if (l) l.remove(); }, 4000); });
       document.body.appendChild(f);
 
